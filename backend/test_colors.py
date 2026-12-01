@@ -136,6 +136,44 @@ print(f"Detected rows: {len(rows)}")
 for index, row in enumerate(rows):
     print(f"Row {index + 1}: {len(row)} seats")
 
+# Detect aisles and build the seat matrix.
+matrix = []
+aisle_threshold = median_width * 0.8
+
+for row in rows:
+    matrix_row = []
+
+    for index, seat in enumerate(row):
+        if index > 0:
+            previous = row[index - 1]
+
+            gap = seat["x"] - (
+                previous["x"] + previous["width"]
+            )
+
+            # Insert an aisle when the gap is large enough.
+            if gap > aisle_threshold:
+                matrix_row.append(0)
+
+        matrix_row.append(seat["status"])
+
+    matrix.append(matrix_row)
+
+# Display the generated matrix.
+print("\nGenerated matrix:")
+
+for row in matrix:
+    print(row)
+
+print(f"\nRows: {len(matrix)}")
+print(f"Columns per row: {[len(row) for row in matrix]}")
+
+available = sum(row.count(1) for row in matrix)
+occupied = sum(row.count(2) for row in matrix)
+
+print(f"Available seats: {available}")
+print(f"Occupied seats: {occupied}")
+
 # Display the results.
 cv2.imshow("Original image", image)
 cv2.imshow("Blue mask", blue_mask)
