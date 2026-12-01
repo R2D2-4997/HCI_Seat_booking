@@ -13,7 +13,7 @@ if image is None:
     raise ValueError("Unable to load the image.")
 
 # Detect the seat map.
-data = detect_seatmap(image)
+data = detect_seatmap(image, "airfrance.fr")
 
 matrix = data["matrix"]
 seat_positions = data["seat_positions"]

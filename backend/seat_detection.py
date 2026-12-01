@@ -1,8 +1,25 @@
 import cv2
 import numpy as np
+import json
+from pathlib import Path
 
+def get_opencv_config(domain: str):
+    # Load website-specific OpenCV settings.
+    legends_path = Path(__file__).with_name("seat_legends.json")
 
-def detect_seatmap(image):
+    with legends_path.open("r", encoding="utf-8") as file:
+        legends = json.load(file)
+
+    domain = domain.lower().strip().rstrip(".")
+
+    for site_domain, site_data in legends.items():
+        if domain == site_domain or domain.endswith("." + site_domain):
+            return site_data.get("opencv")
+
+    return None
+
+def detect_seatmap(image, domain: str):
+
     # Validate the input image.
     if image is None or image.size == 0:
         raise ValueError("Invalid input image.")
@@ -10,17 +27,29 @@ def detect_seatmap(image):
     # Convert the image to HSV color space.
     hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
 
-    # Detect blue seats.
-    lower_blue = np.array([80, 40, 40])
-    upper_blue = np.array([140, 255, 255])
+    # Load the website-specific color configuration.
+    config = get_opencv_config(domain)
 
-    blue_mask = cv2.inRange(hsv, lower_blue, upper_blue)
+    if config is None:
+        raise ValueError(f"No OpenCV configuration for {domain}.")
 
-    # Detect gray seats.
-    lower_gray = np.array([0, 0, 110])
-    upper_gray = np.array([179, 20, 165])
+    # Build masks from the configured HSV ranges.
+    masks = {}
 
-    gray_mask = cv2.inRange(hsv, lower_gray, upper_gray)
+    for status in ["available", "occupied"]:
+        mask = np.zeros(hsv.shape[:2], dtype=np.uint8)
+
+        for color_range in config[status]:
+            lower = np.array(color_range["lower"])
+            upper = np.array(color_range["upper"])
+
+            color_mask = cv2.inRange(hsv, lower, upper)
+            mask = cv2.bitwise_or(mask, color_mask)
+
+        masks[status] = mask
+
+    blue_mask = masks["available"]
+    gray_mask = masks["occupied"]
 
     # Detect individual seats from the color masks.
     detected_seats = []
