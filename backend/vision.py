@@ -82,7 +82,7 @@ def analyze_seatmap_with_vision(image_bytes: bytes,domain: str = "airfrance.fr")
     # Analyze the seat map using Gemini.
     response = client.models.generate_content(
         model="gemini-3.5-flash-lite",
-        contents=[SEATMAP_PROMPT, image],
+        contents=[prompt, image],
         config={
             "temperature": 0.0
         }
