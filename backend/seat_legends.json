@@ -1,0 +1,12 @@
+{
+    "airfrance.fr": {
+        "name": "Air France",
+        "legend": [
+            "Siège bleu foncé : Business, disponible.",
+            "Siège bleu turquoise : plus d'espace pour les jambes, disponible.",
+            "Siège bleu moyen : zone avant, disponible.",
+            "Siège bleu très clair : standard, disponible.",
+            "Siège gris : indisponible."
+        ]
+    }
+}
