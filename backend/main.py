@@ -13,6 +13,7 @@ import uvicorn
 from schemas import SeatmapPayload, SeatmapResponse
 from vision import analyze_seatmap_with_vision
 from seat_detection import detect_seatmap, get_opencv_config
+from seatmap_fusion import fuse_seatmaps
 
 app = FastAPI(title="TactileSeat Backend AI")
 
@@ -76,13 +77,26 @@ async def process_seatmap(payload: SeatmapPayload):
             # Run Gemini vision analysis.
             ai_result = analyze_seatmap_with_vision(image_bytes, domain=domain)
 
+            final_result = ai_result
+            source = "vision_ai"
+
+            # Combine OpenCV detection with Gemini metadata.
+            if opencv_result is not None:
+                try:
+                    final_result = fuse_seatmaps(opencv_result, ai_result)
+                    source = "hybrid_vision"
+
+                except Exception as e:
+                    print(f"Seat map fusion failed: {e}", flush=True)
+                    print("Falling back to Gemini results.", flush=True)
+
             return {
                 "status": "success",
-                "source": "vision_ai",
-                "rows": ai_result.get("rows", 0),
-                "cols": ai_result.get("cols", 0),
-                "matrix": ai_result.get("matrix", []),
-                "seats_metadata": ai_result.get("seatsMetadata", {})
+                "source": source,
+                "rows": final_result.get("rows", 0),
+                "cols": final_result.get("cols", 0),
+                "matrix": final_result.get("matrix", []),
+                "seats_metadata": final_result.get("seatsMetadata", {})
             }
 
         raise HTTPException(status_code=400, detail="Aucune donnée DOM ni image valide transmise.")
