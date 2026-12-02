@@ -56,7 +56,12 @@ function speak(text, overrideLang = null) {
   const i18nObj = I18N[langKey];
   window.speechSynthesis.cancel();
   
-  const utterance = new SpeechSynthesisUtterance(text);
+  // Prevent seat identifiers from being pronounced as ordinal numbers.
+  const spokenText = langKey === "fr"
+    ? text.replace(/\b(\d+)([A-F])\b/g, "$1, $2")
+    : text;
+
+  const utterance = new SpeechSynthesisUtterance(spokenText);
   utterance.lang = i18nObj.code;
   utterance.rate = 1.15;
 
