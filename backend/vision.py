@@ -57,7 +57,7 @@ def get_site_context(domain: str) -> str:
     print(f"No legend found for domain: {domain}", flush=True)
     return ""
 
-def analyze_seatmap_with_vision(image_bytes: bytes,domain: str = "airfrance.fr") -> Dict[str, Any]:        # Open the screenshot received from the extension.
+def analyze_seatmap_with_vision(image_bytes: bytes,domain: str = "") -> Dict[str, Any]:        # Open the screenshot received from the extension.
     image = Image.open(io.BytesIO(image_bytes))
 
     # Initialize the new Gemini client.

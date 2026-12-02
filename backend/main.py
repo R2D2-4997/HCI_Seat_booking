@@ -4,12 +4,15 @@
 # ============================================================
 
 import base64
+import cv2
+import numpy as np
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
 
 from schemas import SeatmapPayload, SeatmapResponse
 from vision import analyze_seatmap_with_vision
+from seat_detection import detect_seatmap, get_opencv_config
 
 app = FastAPI(title="TactileSeat Backend AI")
 
@@ -45,7 +48,33 @@ async def process_seatmap(payload: SeatmapPayload):
                 base64_data = base64_data.split(",")[1]
 
             image_bytes = base64.b64decode(base64_data)
-            ai_result = analyze_seatmap_with_vision(image_bytes)
+            domain = payload.domain or ""
+
+            opencv_result = None
+
+            # Run OpenCV when a website-specific configuration is available.
+            try:
+                if get_opencv_config(domain) is not None:
+                    image = cv2.imdecode(
+                        np.frombuffer(image_bytes, dtype=np.uint8),
+                        cv2.IMREAD_COLOR
+                    )
+
+                    opencv_result = detect_seatmap(image, domain)
+
+                    print("OpenCV seat detection completed!", flush=True)
+                    print("OpenCV matrix:", flush=True)
+
+                    for row in opencv_result["matrix"]:
+                        print(row, flush=True)
+                else:
+                    print(f"No OpenCV configuration for domain: {domain}", flush=True)
+
+            except Exception as e:
+                print(f"OpenCV detection failed: {e}", flush=True)
+
+            # Run Gemini vision analysis.
+            ai_result = analyze_seatmap_with_vision(image_bytes, domain=domain)
 
             return {
                 "status": "success",
