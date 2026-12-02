@@ -64,3 +64,28 @@ def fuse_seatmaps(opencv_result, ai_result):
         "matrix": cv_matrix,
         "seatsMetadata": fused_metadata
     }
+
+def build_opencv_result(opencv_result):
+
+    matrix = opencv_result["matrix"]
+    metadata = {}
+
+    # Build metadata without inventing seat identifiers or prices.
+    for r, row in enumerate(matrix):
+        for c, value in enumerate(row):
+
+            if value == 0:
+                continue
+
+            metadata[f"{r},{c}"] = {
+                "id": "",
+                "price": None,
+                "status": "available" if value == 1 else "occupied"
+            }
+
+    return {
+        "rows": opencv_result["rows"],
+        "cols": opencv_result["cols"],
+        "matrix": matrix,
+        "seatsMetadata": metadata
+    }

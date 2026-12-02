@@ -13,7 +13,7 @@ import uvicorn
 from schemas import SeatmapPayload, SeatmapResponse
 from vision import analyze_seatmap_with_vision
 from seat_detection import detect_seatmap, get_opencv_config
-from seatmap_fusion import fuse_seatmaps
+from seatmap_fusion import fuse_seatmaps, build_opencv_result
 
 app = FastAPI(title="TactileSeat Backend AI")
 
@@ -75,20 +75,35 @@ async def process_seatmap(payload: SeatmapPayload):
                 print(f"OpenCV detection failed: {e}", flush=True)
 
             # Run Gemini vision analysis.
-            ai_result = analyze_seatmap_with_vision(image_bytes, domain=domain)
+            try:
+                ai_result = analyze_seatmap_with_vision(
+                    image_bytes, domain=domain
+                )
 
-            final_result = ai_result
-            source = "vision_ai"
+            except Exception as e:
+                print(f"Gemini analysis failed: {e}", flush=True)
 
-            # Combine OpenCV detection with Gemini metadata.
-            if opencv_result is not None:
-                try:
-                    final_result = fuse_seatmaps(opencv_result, ai_result)
-                    source = "hybrid_vision"
+                if opencv_result is None:
+                    raise
 
-                except Exception as e:
-                    print(f"Seat map fusion failed: {e}", flush=True)
-                    print("Falling back to Gemini results.", flush=True)
+                print("Falling back to OpenCV results.", flush=True)
+
+                final_result = build_opencv_result(opencv_result)
+                source = "opencv_only"
+
+            else:
+                final_result = ai_result
+                source = "vision_ai"
+
+                # Combine OpenCV detection with Gemini metadata.
+                if opencv_result is not None:
+                    try:
+                        final_result = fuse_seatmaps(opencv_result, ai_result)
+                        source = "hybrid_vision"
+
+                    except Exception as e:
+                        print(f"Seat map fusion failed: {e}", flush=True)
+                        print("Falling back to Gemini results.", flush=True)
 
             return {
                 "status": "success",
