@@ -10,6 +10,7 @@ from pydantic import BaseModel
 class SeatmapPayload(BaseModel):
     dynamic_layout: Optional[Dict[str, Any]] = None
     image_base64: Optional[str] = None
+    domain: Optional[str] = None
     width: Optional[float] = 414.0
     height: Optional[float] = 1200.0
 

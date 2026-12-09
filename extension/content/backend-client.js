@@ -9,7 +9,7 @@ async function processSeatmap(payload) {
   const res = await fetch(BACKEND_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload)
+    body: JSON.stringify({...payload,domain: window.location.hostname}),
   });
   return await res.json();
 }
