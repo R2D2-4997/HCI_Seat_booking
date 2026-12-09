@@ -22,6 +22,7 @@
         "content/extract.js",
         "content/layout.js",
         "content/backend-client.js",
+        "content/capture.js",
         "content/overlay.js",
         "content/actions.js",
         "content/dotpad-bridge.js",
