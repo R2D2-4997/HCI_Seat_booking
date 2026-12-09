@@ -137,7 +137,8 @@ def fuse_seatmaps(opencv_result, ai_result):
             fused_metadata[f"{r},{c}"] = {
                 "id": seat_id,
                 "price": price,
-                "status": "available" if value == 1 else "occupied"
+                "status": "available" if value == 1 else "occupied",
+                **seat_box(positions.get(f"{r},{c}"))
             }
 
     print(
@@ -153,9 +154,19 @@ def fuse_seatmaps(opencv_result, ai_result):
     }
 
 
+def seat_box(position):
+    # Seat rectangle in the received screenshot, [x, y, width, height] in
+    # pixels. The extension uses it to click the seat on the website when
+    # the seat is not a DOM element (canvas, image or unlabelled seat map).
+    if not position:
+        return {}
+    return {"box": [position["x"], position["y"], position["width"], position["height"]]}
+
+
 def build_opencv_result(opencv_result):
 
     matrix = opencv_result["matrix"]
+    positions = opencv_result.get("seat_positions", {})
     metadata = {}
 
     # Build metadata without inventing seat identifiers or prices.
@@ -168,7 +179,8 @@ def build_opencv_result(opencv_result):
             metadata[f"{r},{c}"] = {
                 "id": "",
                 "price": None,
-                "status": "available" if value == 1 else "occupied"
+                "status": "available" if value == 1 else "occupied",
+                **seat_box(positions.get(f"{r},{c}"))
             }
 
     return {

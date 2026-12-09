@@ -21,7 +21,6 @@ COLOR_STEP = 8
 # (only used by the website-specific colour masks).
 STRIPE_CLOSING_KERNEL = cv2.getStructuringElement(cv2.MORPH_RECT, (1, 5))
 
-
 def find_site_config(domain: str):
     # Return the seat_legends.json entry of a website, or None.
     legends_path = Path(__file__).with_name("seat_legends.json")
@@ -316,6 +315,11 @@ def detect_seatmap(image, domain: str = ""):
 
     if not candidates:
         raise ValueError("No seat candidates detected.")
+
+    return build_seat_grid(candidates, codes, domain)
+
+
+def build_seat_grid(candidates, codes, domain):
 
     # Keep the shapes that have the size of a seat.
     seat_w, seat_h = dominant_seat_size(candidates)

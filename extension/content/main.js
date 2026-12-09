@@ -12,7 +12,11 @@ async function startAutoCapture(forceImage = false) {
   const rawSeats = forceImage ? [] : analyzeSeatmapDOM();
   const layout = buildDynamicLayout(rawSeats);
 
-  if (layout && layout.rows > 0 && layout.seatElements) {
+  // A few stray matches in the page text are not a seat map: in that case
+  // the screenshot analysis is used instead of a tiny fake map.
+  const looksLikeSeatmap = layout && rawSeats.length >= 6 && layout.rows >= 2 && layout.cols >= 2;
+
+  if (looksLikeSeatmap && layout.seatElements) {
     liveSession.seatElements = layout.seatElements;
 
     try {
@@ -35,26 +39,45 @@ async function startAutoCapture(forceImage = false) {
   const hiddenOverlays = hideOverlaysTemporarily();
 
   // Whole seat map, scrolled and stitched when it is taller than the screen.
-  let imageBase64 = null;
+  let capture = null;
   try {
-    imageBase64 = await captureFullSeatmap(targetElem);
+    capture = await captureFullSeatmap(targetElem);
   } catch (e) {
     console.warn("TactileSeat: full capture failed", e);
   }
   restoreOverlays(hiddenOverlays);
 
-  if (!imageBase64) {
+  if (!capture) {
     speak(t.errCapture);
     return { status: "ERROR" };
   }
 
+  let data;
   try {
-    const data = await processSeatmap({ image_base64: imageBase64 });
-    activateSession(data.matrix, data.seats_metadata || data.seats, data.rows, data.cols);
+    data = await processSeatmap({ image_base64: capture.dataUrl });
   } catch (e) {
+    // No answer at all: the Python server is not running.
     speak(t.errBackend);
+    return { status: "ERROR" };
   }
 
+  if (!data || !Array.isArray(data.matrix) || data.matrix.length === 0) {
+    // The server answered, but could not read a seat map in the screenshot.
+    speak(t.errAnalysis);
+    return { status: "ERROR" };
+  }
+
+  // Seats located in the screenshot can be clicked on the website, even
+  // when they are not DOM elements (canvas or image seat maps).
+  const seats = data.seats_metadata || data.seats || {};
+  liveSession.seatElements = {};
+  Object.entries(seats).forEach(([key, info]) => {
+    if (info && Array.isArray(info.box)) {
+      liveSession.seatElements[key] = makeSeatTarget(info.box, capture.geometry);
+    }
+  });
+
+  activateSession(data.matrix, seats, data.rows, data.cols);
   return { status: "STARTED" };
 }
 

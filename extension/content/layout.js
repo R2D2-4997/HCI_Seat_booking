@@ -7,12 +7,10 @@
 function buildDynamicLayout(seats) {
   if (!seats || seats.length === 0) return null;
 
-  const detectedRows = seats.map(s => s.row);
-  const minRow = Math.min(...detectedRows);
-  const maxRow = Math.max(...detectedRows);
-
-  const rows = [];
-  for (let r = minRow; r <= maxRow; r++) rows.push(r);
+  // Only the row numbers where at least one seat was found: a number with no
+  // seat (row 13 skipped by many airlines, or a stray text match) used to
+  // become a fake row of "occupied" seats on the Dot Pad.
+  const rows = [...new Set(seats.map(s => s.row))].sort((a, b) => a - b);
 
   const letters = [...new Set(seats.map(s => s.letter))].sort();
 

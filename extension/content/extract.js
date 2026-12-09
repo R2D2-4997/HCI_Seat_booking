@@ -34,7 +34,9 @@ function restoreOverlays(hiddenElements) {
 
 // 5. EXTRACTION DYNAMIQUE DOM
 function analyzeSeatmapDOM() {
-  const candidates = querySelectorAllDeep("button, [aria-label], [data-seat], [data-test-id], g, rect, div, span, path, text");
+  // label: seats built as <label for="seatid-1A"> + hidden <input id="seatid-1A">
+  // (Transavia). The label is the visible, clickable seat; the input holds its state.
+  const candidates = querySelectorAllDeep("button, label, [aria-label], [data-seat], [data-test-id], g, rect, div, span, path, text");
   const detectedSeats = [];
   // \b on both sides: "7 December" or "32kg" must not be read as seats 7D / 32K
   // (that created fake rows up to 32 on the Dot Pad).
@@ -49,9 +51,20 @@ function analyzeSeatmapDOM() {
     const dataSeat = el.getAttribute("data-seat") || el.getAttribute("data-test-id") || "";
     const title = el.getAttribute("title") || "";
     const text = el.textContent ? el.textContent.trim() : "";
-    const classStr = (el.className || "").toString().toLowerCase();
+    // Form control linked to a label (often visually hidden, so not a
+    // candidate itself): its id names the seat, its state gives the status.
+    const isLabel = el.tagName === "LABEL";
+    const control = isLabel ? (el.control || document.getElementById(el.htmlFor)) : null;
+    // The label's "for" names the seat even when the site created no input
+    // for it (Transavia: seats that can never be booked, rows 30-31).
+    const controlId = isLabel ? el.htmlFor || "" : "";
+    // A seat label pointing to no input cannot be booked.
+    const noControl = isLabel && el.htmlFor && !control;
+    const controlClass = control ? (control.className || "").toString() : "";
+    const classStr = `${el.className || ""} ${controlClass}`.toLowerCase();
 
-    const fullStr = `${aria} ${id} ${dataSeat} ${title} ${text}`;
+    // Separators around ids like "seatid-1A" so that \b finds the seat number.
+    const fullStr = `${aria} ${id} ${controlId} ${dataSeat} ${title} ${text}`.replace(/[-_]/g, " ");
     const match = fullStr.match(seatRegex);
 
     if (match) {
@@ -65,6 +78,8 @@ function analyzeSeatmapDOM() {
       if (
         el.hasAttribute("disabled") ||
         el.getAttribute("aria-disabled") === "true" ||
+        (control && (control.disabled || control.getAttribute("aria-disabled") === "true")) ||
+        noControl ||
         lower.includes("occupied") || lower.includes("occupé") || lower.includes("선택불가") ||
         lower.includes("unavailable") || lower.includes("indisponible") ||
         classStr.includes("disabled") || classStr.includes("occupied")

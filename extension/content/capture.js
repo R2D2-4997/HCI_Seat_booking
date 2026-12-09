@@ -65,7 +65,8 @@ function visibleBand(view) {
   return { top, bottom };
 }
 
-// Returns one data URL covering the whole seat map, or null on failure.
+// Returns { dataUrl, geometry } covering the whole seat map, or null on failure.
+// `geometry` converts a point of the image back to the page (see makeSeatTarget).
 async function captureFullSeatmap(target) {
   const scroller = findScrollContainer(target);
   const getScroll = () => (scroller ? scroller.scrollTop : window.scrollY);
@@ -116,9 +117,8 @@ async function captureFullSeatmap(target) {
   setScroll(originalScroll);
 
   if (shots.length === 0) return null;
-  if (shots.length === 1) return shots[0].dataUrl;
 
-  // Stitch the bands at their exact scroll offsets.
+  // Stitch the bands at their exact scroll offsets (one band is simply cropped).
   const images = await Promise.all(shots.map(s => loadImage(s.dataUrl)));
   const ratio = images[0].width / window.innerWidth;   // device pixel ratio of the capture
   const first = shots[0].scroll;
@@ -137,5 +137,57 @@ async function captureFullSeatmap(target) {
     );
   });
 
-  return canvas.toDataURL("image/png");
+  const scrollerBox = scroller ? scroller.getBoundingClientRect() : null;
+
+  return {
+    dataUrl: canvas.toDataURL("image/png"),
+    geometry: {
+      scroller,
+      first,                 // scroll position of the first band
+      bandTop: band.top,     // viewport y of the band top, at capture time
+      viewLeft: view.left,   // viewport x of the image left edge, at capture time
+      ratio,                 // image pixels per CSS pixel
+      scrollX: window.scrollX,
+      scrollerLeft: scrollerBox ? scrollerBox.left : 0,
+      scrollerTop: scrollerBox ? scrollerBox.top : 0
+    }
+  };
+}
+
+// A stand-in for a seat element, built from the seat rectangle the backend
+// found in the screenshot ([x, y, w, h] in image pixels). It gives the
+// seat's current position on screen, so the cursor overlay, the automatic
+// scrolling and the click on the website work as with a real DOM element.
+function makeSeatTarget(box, g) {
+  const [x, y, w, h] = box;
+
+  return {
+    isVirtualSeat: true,
+
+    getBoundingClientRect() {
+      let dx = -(window.scrollX - g.scrollX);
+      let dy = 0;
+      if (g.scroller) {
+        // The scroll container itself may have moved with the page.
+        const now = g.scroller.getBoundingClientRect();
+        dx = now.left - g.scrollerLeft;
+        dy = now.top - g.scrollerTop;
+      }
+      const scroll = g.scroller ? g.scroller.scrollTop : window.scrollY;
+      return new DOMRect(
+        g.viewLeft + x / g.ratio + dx,
+        g.bandTop + g.first + y / g.ratio - scroll + dy,
+        w / g.ratio,
+        h / g.ratio
+      );
+    },
+
+    // Brings the seat to the middle of its scroll area.
+    scrollIntoView() {
+      const rect = this.getBoundingClientRect();
+      const offset = rect.top + rect.height / 2 - window.innerHeight / 2;
+      if (g.scroller) g.scroller.scrollTop += offset;
+      else window.scrollBy(0, offset);
+    }
+  };
 }
