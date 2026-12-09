@@ -53,6 +53,14 @@ Privilégie la précision plutôt que les suppositions.
     indisponibles, mais vérifie leur signification
     dans le contexte de la page.
 
+12 bis. Le SYMBOLE dessiné sur le siège l'emporte sur sa couleur :
+    - un siège marqué d'une croix (×, X), d'un cadenas ou barré
+      est indisponible (2), même s'il est clair ou blanc ;
+    - un siège qui affiche un prix (ex : "€0", "€6", "12 €")
+      est disponible (1), même s'il est blanc ou pâle.
+    Les sièges blancs et gris clairs se ressemblent :
+    regarde de près le symbole de chacun avant de décider.
+
 13. Analyse chaque siège individuellement.
     Ne déduis pas sa disponibilité à partir
     de celle des sièges voisins.

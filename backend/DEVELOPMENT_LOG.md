@@ -240,3 +240,31 @@ Changes:
 Results: 17 tests OK, and the three Air France screenshots are unchanged (48/48, 69/69, 36/36).
 
 **Not yet verified:** a new Transavia run with these changes, and why OpenCV builds a wrong grid on the stitched Transavia capture (`last_request.png` is needed for that).
+
+### Robustness fixes (extension + backend)
+
+- **Fake rows from the DOM** (`layout.js`): the grid used every row number between the first and the last one found, so a skipped row 13, or a stray text match, became a full row of "occupied" seats on the Dot Pad. Only rows where a seat was found are kept now.
+- **Too few DOM seats** (`main.js`): fewer than 6 seats, or a single row/column, is not treated as a seat map. The screenshot analysis is used instead.
+- **Seat positions sent to the extension**: each OpenCV seat now has `box: [x, y, w, h]` (pixels in the received screenshot) in `seats_metadata`. `capture.js` keeps the capture geometry, and `makeSeatTarget()` turns each box back into a position on the page. The cursor overlay, the automatic scrolling and the click on the website therefore also work for image or canvas seat maps. Before, the click fell back to the **centre of the canvas**, which selected a random seat. That fallback was removed.
+- **Honest voice feedback**: when no click could be sent to the website, the voice says that the seat is selected on the Dot Pad only. When the seat id is unknown (OpenCV only), the voice gives "row X, place Y" instead of "Seat , unavailable".
+- **Separate error messages**: "server not running" vs "seat map could not be read" (FR / EN / KO).
+- **The DOM path is normalized too** in `main.py`, like the image path.
+- **Timings in the backend log**: OpenCV time, Gemini time and total time for each request.
+
+Tests: 19 backend tests OK (2 new ones: seat boxes cover the drawn seats; DOM normalization). The layout and voice-label logic was checked in Node with browser stubs.
+
+**Not yet verified in Chrome:** the click from a screenshot position (`makeSeatTarget`), especially on pages with a scroll container.
+
+### Transavia full test: status errors from Gemini
+
+- The full capture works: 1920x3689 px, rows 1 to 31. OpenCV rejected its own grid (good), and Gemini returned 31x7 in about 50 s.
+- On the Dot Pad, rows 1-6 were correct, but rows 7-10 had 5 wrong statuses. All of them were **white "€0" seats next to grey "×" seats**: Gemini confuses light grey and white in the downscaled image.
+- Changes: a prompt rule (`prompts.py`, rule 12 bis) says the symbol drawn on a seat (×, padlock, price) wins over its colour. `vision.py` now sends the image with `media_resolution` HIGH and a 60 s timeout. One check on the saved capture (186 seats): **6 wrong statuses** remain (rows 7, 8, 9, 19), so Gemini alone is still not reliable for light seats. The call took 77 s, including 2 retries for "model busy".
+- OpenCV on Transavia: the blue cabin floor has a dotted grid, so it is not seen as background. When I bridged those lines, the seats of a half-row stayed glued to each other and to the fuselage wall. Splitting those blocks gave a wrong 2x3 grid, and the bridging broke an Air France screenshot. **Both attempts were reverted.**
+- Next idea: read the Transavia seats from the DOM (exact statuses and click targets), if the seats are page elements.
+
+### Transavia read from the DOM (no screenshot, no Gemini)
+
+- On Transavia, seats are `<label for="seatid-7E">` elements linked to hidden radio inputs (`id="seatid-7E"`). `extract.js` ignored labels, so the extension fell back to the screenshot path.
+- `extract.js` now reads labels. The seat id comes from the label's `for` attribute. A disabled input means an unavailable seat. A label whose `for` points to no input is also unavailable: Transavia creates no input for seats that can never be booked (rows 30-31). The label is the element clicked.
+- Tested in Chrome with the Dot Pad simulator: statuses and the click on the website are correct, and the analysis is instant instead of about 50 s. The last fix (rows 30-31) is **not tested yet**.

@@ -3,6 +3,18 @@
 // Responsable : Personne 3
 // ============================================================
 
+// Nom du siège à annoncer : son numéro (ex. "22B") quand on le connaît,
+// sinon sa position, pour ne pas dire "Siège , indisponible".
+function seatLabel(r, c) {
+  const id = liveSession.seats[`${r},${c}`]?.id;
+  if (id) return id;
+
+  // Place = rang du siège dans la rangée, sans compter les couloirs.
+  const row = liveSession.matrix[r] || [];
+  const place = row.slice(0, c + 1).filter(value => value !== 0).length;
+  return I18N[currentLang].position(r + 1, place);
+}
+
 // `prefix` est lu juste avant la description du siège, dans la même phrase :
 // deux appels à speak() se couperaient l'un l'autre.
 function renderCurrentPosition(prefix = "") {
@@ -24,13 +36,13 @@ function renderCurrentPosition(prefix = "") {
     speak(prefix + t.aisle);
   } else if (cellValue === 3) {
     playTone(660, "sine", 0.08);
-    speak(`${prefix}${t.seat} ${seatInfo ? seatInfo.id : ''}${priceSpeech}, ${t.selectedState}`);
+    speak(`${prefix}${t.seat} ${seatLabel(r, c)}${priceSpeech}, ${t.selectedState}`);
   } else if (cellValue === 2 || (seatInfo && seatInfo.status === "occupied")) {
     playTone(300, "triangle", 0.05);
-    speak(`${prefix}${t.seat} ${seatInfo ? seatInfo.id : ''}, ${t.occupied}`);
-  } else if (seatInfo) {
+    speak(`${prefix}${t.seat} ${seatLabel(r, c)}, ${t.occupied}`);
+  } else if (seatInfo || cellValue === 1) {
     playTone(523, "sine", 0.08);
-    speak(`${prefix}${t.seat} ${seatInfo.id}${priceSpeech}`);
+    speak(`${prefix}${t.seat} ${seatLabel(r, c)}${priceSpeech}`);
   } else if (prefix) {
     speak(prefix);
   }
@@ -187,14 +199,14 @@ function selectCurrentSeat() {
     speak(t.occupied);
   } else if (cellValue === 3) {
     playTone(660, "sine", 0.08);
-    speak(`${t.seat} ${seatInfo ? seatInfo.id : ''}, ${t.selectedState}`);
+    speak(`${t.seat} ${seatLabel(r, c)}, ${t.selectedState}`);
   } else {
     const previous = findSelectedSeat();
     if (previous) liveSession.matrix[previous.r][previous.c] = 1;
 
     // 3 = sélectionné (motif propre sur le Dot Pad), et non 2 = occupé.
     liveSession.matrix[r][c] = 3;
-    triggerDirectClick(r, c);
+    const clicked = triggerDirectClick(r, c);
 
     // Mise à jour sans renderCurrentPosition() : sa propre annonce
     // couperait le message de confirmation ci-dessous.
@@ -202,7 +214,10 @@ function selectCurrentSeat() {
     updateDotPadDisplay();
 
     playTone(880, "triangle", 0.3);
-    speak(`${t.seat} ${seatInfo ? seatInfo.id : ''} ${t.selected}`);
+    // Ne jamais annoncer une sélection sur le site quand aucun clic n'a été envoyé.
+    speak(clicked
+      ? `${t.seat} ${seatLabel(r, c)} ${t.selected}`
+      : `${t.seat} ${seatLabel(r, c)}. ${t.notClicked}`);
   }
 }
 
@@ -218,7 +233,6 @@ function cancelSelection() {
     return;
   }
 
-  const seatInfo = liveSession.seats[`${selected.r},${selected.c}`];
   liveSession.matrix[selected.r][selected.c] = 1;
   triggerDirectClick(selected.r, selected.c);
 
@@ -226,7 +240,7 @@ function cancelSelection() {
   updateDotPadDisplay();
 
   playTone(440, "triangle", 0.2);
-  speak(t.selectionCancelled(seatInfo ? seatInfo.id : ""));
+  speak(t.selectionCancelled(seatLabel(selected.r, selected.c)));
 }
 
 // Boutons du Dot Pad (envoyés par la page Dot Pad) :

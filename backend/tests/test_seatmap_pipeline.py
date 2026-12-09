@@ -295,6 +295,32 @@ class Endpoint(unittest.TestCase):
         self.assertEqual(response["source"], "vision_ai")
         self.assertEqual(response["matrix"], gemini_layout)
 
+    def test_seat_boxes_are_sent(self):
+        # Every OpenCV seat comes with its rectangle in the screenshot, and
+        # the rectangle really covers a seat of the drawn image.
+        image = draw_seatmap(LAYOUT_3_3, STYLES["green_on_white"])
+        response = self.call(image, lambda *a, **k: fake_gemini(LAYOUT_3_3))
+        metadata = response["seats_metadata"]
+        seats = [key for key, info in metadata.items()]
+        self.assertTrue(seats)
+        for key in seats:
+            x, y, w, h = metadata[key]["box"]
+            self.assertGreater(w, 0)
+            self.assertGreater(h, 0)
+            centre = image[y + h // 2, x + w // 2]
+            self.assertFalse((centre == 255).all(), f"seat {key} box is on the background")
+
+    def test_dom_layout_is_normalized(self):
+        payload = SeatmapPayload(dynamic_layout={
+            "rows": 2, "cols": 4,
+            "matrix": [[1, 2, 0, 1], [1, 1]],
+            "seatsMetadata": {"0,0": {"id": "1A", "price": "10 €", "status": "available"}},
+        })
+        response = asyncio.run(main.process_seatmap(payload))
+        self.assertEqual(response["source"], "dom")
+        self.assertEqual(response["matrix"], [[1, 2, 0, 1], [1, 1, 0, 0]])
+        self.assertEqual(response["seats_metadata"]["0,0"]["id"], "1A")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -4,6 +4,8 @@
 // ============================================================
 
 // 8. CLIC DIRECT ET CIBLAGE PAIEMENT
+// Renvoie true si un clic a été envoyé au siège sur le site, false sinon
+// (aucun élément ni position connus pour ce siège).
 function triggerDirectClick(r, c) {
   const key = `${r},${c}`;
   const targetEl = liveSession.seatElements[key];
@@ -15,12 +17,16 @@ function triggerDirectClick(r, c) {
                         document.querySelector(`button[onclick*='${seatInfo.id}']`);
     if (selectorBtn) {
       selectorBtn.click();
-      return;
+      return true;
     }
   }
 
-  const elemToClick = targetEl || liveSession.canvasElem;
+  // No fallback on the centre of the canvas: it would click a random seat.
+  const elemToClick = targetEl;
   if (elemToClick) {
+    // A seat located in a screenshot must be on screen to be clicked.
+    if (elemToClick.isVirtualSeat) elemToClick.scrollIntoView();
+
     const rect = elemToClick.getBoundingClientRect();
     let clickX = rect.left + rect.width / 2;
     let clickY = rect.top + rect.height / 2;
@@ -34,7 +40,10 @@ function triggerDirectClick(r, c) {
       view: window
     };
 
-    const targetNode = document.elementFromPoint(clickX, clickY) || elemToClick;
+    const targetNode = document.elementFromPoint(clickX, clickY) ||
+                       (elemToClick.isVirtualSeat ? null : elemToClick);
+    if (!targetNode) return false;
+
     targetNode.dispatchEvent(new PointerEvent("pointerdown", eventOptions));
     targetNode.dispatchEvent(new MouseEvent("mousedown", eventOptions));
     targetNode.dispatchEvent(new PointerEvent("pointerup", eventOptions));
@@ -44,7 +53,10 @@ function triggerDirectClick(r, c) {
     } else {
       targetNode.dispatchEvent(new MouseEvent("click", eventOptions));
     }
+    return true;
   }
+
+  return false;
 }
 
 function findPaymentButton() {

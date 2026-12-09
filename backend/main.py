@@ -4,6 +4,7 @@
 # ============================================================
 
 import base64
+import time
 from pathlib import Path
 import cv2
 import numpy as np
@@ -36,14 +37,15 @@ def read_root():
 async def process_seatmap(payload: SeatmapPayload):
     try:
         if payload.dynamic_layout and payload.dynamic_layout.get("rows", 0) > 0:
-            layout = payload.dynamic_layout
+            # Same safety as the image path: the Dot Pad needs a rectangular matrix.
+            layout = normalize_seatmap(payload.dynamic_layout)
             return {
                 "status": "success",
                 "source": "dom",
-                "rows": layout.get("rows", 0),
-                "cols": layout.get("cols", 0),
-                "matrix": layout.get("matrix", []),
-                "seats_metadata": layout.get("seatsMetadata", {})
+                "rows": layout["rows"],
+                "cols": layout["cols"],
+                "matrix": layout["matrix"],
+                "seats_metadata": layout["seatsMetadata"]
             }
 
         if payload.image_base64:
@@ -63,6 +65,7 @@ async def process_seatmap(payload: SeatmapPayload):
                 print(f"Could not save the last screenshot: {e}", flush=True)
 
             opencv_result = None
+            started = time.perf_counter()
 
             # Run OpenCV on every website: the detection is generic, a
             # website configuration only refines the seat classification.
@@ -71,10 +74,11 @@ async def process_seatmap(payload: SeatmapPayload):
                     np.frombuffer(image_bytes, dtype=np.uint8),
                     cv2.IMREAD_COLOR
                 )
+                print(f"Screenshot received: {image.shape[1]}x{image.shape[0]} px, domain: {domain}", flush=True)
 
                 opencv_result = detect_seatmap(image, domain)
 
-                print("OpenCV seat detection completed!", flush=True)
+                print(f"OpenCV seat detection completed in {time.perf_counter() - started:.2f} s", flush=True)
                 print("OpenCV matrix:", flush=True)
 
                 for row in opencv_result["matrix"]:
@@ -84,10 +88,12 @@ async def process_seatmap(payload: SeatmapPayload):
                 print(f"OpenCV detection failed: {e}", flush=True)
 
             # Run Gemini vision analysis.
+            gemini_started = time.perf_counter()
             try:
                 ai_result = analyze_seatmap_with_vision(
                     image_bytes, domain=domain
                 )
+                print(f"Gemini analysis completed in {time.perf_counter() - gemini_started:.2f} s", flush=True)
 
             except Exception as e:
                 print(f"Gemini analysis failed: {e}", flush=True)
@@ -120,6 +126,11 @@ async def process_seatmap(payload: SeatmapPayload):
             # Always send a rectangular matrix: the Dot Pad rejects rows of
             # different lengths.
             final_result = normalize_seatmap(final_result)
+            print(
+                f"Result: {source}, {final_result['rows']}x{final_result['cols']}, "
+                f"total {time.perf_counter() - started:.2f} s",
+                flush=True
+            )
 
             return {
                 "status": "success",

@@ -58,7 +58,7 @@ def analyze_seatmap_with_vision(image_bytes: bytes,domain: str = "") -> Dict[str
     client = new_genai.Client(
         api_key=os.environ["GEMINI_API_KEY"],
         http_options={
-            "timeout": 30000,  # 30 seconds
+            "timeout": 60000,  # 60 seconds: a high-resolution full seat map takes longer
             "retry_options": {
             "attempts": 1  # Disable automatic retries
             }
@@ -83,7 +83,11 @@ def analyze_seatmap_with_vision(image_bytes: bytes,domain: str = "") -> Dict[str
                 model="gemini-3.5-flash-lite",
                 contents=[prompt, image],
                 config={
-                    "temperature": 0.0
+                    "temperature": 0.0,
+                    # A full seat map is tall (often 2000-4000 px): at the
+                    # default resolution the small × marks on light seats
+                    # were lost (Transavia test, rows 7-10).
+                    "media_resolution": "MEDIA_RESOLUTION_HIGH"
                 }
             )
             break
