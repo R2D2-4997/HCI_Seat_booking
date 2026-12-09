@@ -7,6 +7,7 @@ import io
 import json
 import os
 import re
+import time
 from typing import Any, Dict
 
 from PIL import Image
@@ -14,6 +15,7 @@ from dotenv import load_dotenv
 from pathlib import Path
 from google import genai as new_genai
 from prompts import SEATMAP_PROMPT
+from seat_detection import find_site_config
 # Load the Gemini API key from backend/.env.
 load_dotenv(Path(__file__).with_name(".env"))
 
@@ -26,33 +28,25 @@ except ImportError:
     HAS_GEMINI = False
 
 def get_site_context(domain: str) -> str:
-    # Load the known website legends.
-    legends_path = Path(__file__).with_name("seat_legends.json")
+    # Find the known legend of this website (any of its national domains).
+    site_data = find_site_config(domain)
 
-    with legends_path.open("r", encoding="utf-8") as file:
-        legends = json.load(file)
+    if site_data:
+        print(f"Legend found for {site_data['name']}", flush=True)
 
-    # Normalize the domain.
-    domain = domain.lower().strip().rstrip(".")
+        legend_text = "\n".join(
+            f"- {item}" for item in site_data["legend"]
+        )
 
-    # Find a matching website or subdomain.
-    for site_domain, site_data in legends.items():
-        if domain == site_domain or domain.endswith("." + site_domain):
-            print(f"Legend found for {site_data['name']}", flush=True)
-
-            legend_text = "\n".join(
-                f"- {item}" for item in site_data["legend"]
-            )
-
-            return (
-                f"CONTEXTE SUPPLÉMENTAIRE — {site_data['name'].upper()}\n\n"
-                "Pour cette interface de réservation, utilise la légende suivante :\n\n"
-                f"{legend_text}\n\n"
-                "Utilise cette correspondance pour classifier chaque siège\n"
-                "individuellement selon sa couleur réelle.\n\n"
-                "Les prix restent dynamiques et doivent être extraits\n"
-                "uniquement lorsqu'ils sont explicitement associés à un siège."
-            )
+        return (
+            f"CONTEXTE SUPPLÉMENTAIRE — {site_data['name'].upper()}\n\n"
+            "Pour cette interface de réservation, utilise la légende suivante :\n\n"
+            f"{legend_text}\n\n"
+            "Utilise cette correspondance pour classifier chaque siège\n"
+            "individuellement selon sa couleur réelle.\n\n"
+            "Les prix restent dynamiques et doivent être extraits\n"
+            "uniquement lorsqu'ils sont explicitement associés à un siège."
+        )
 
     print(f"No legend found for domain: {domain}", flush=True)
     return ""
@@ -75,18 +69,30 @@ def analyze_seatmap_with_vision(image_bytes: bytes,domain: str = "") -> Dict[str
     site_context = get_site_context(domain)
     prompt = SEATMAP_PROMPT.replace("{SITE_CONTEXT}", site_context)
 
-    print(prompt, flush=True)
+    # The full prompt is in prompts.py; printing it buried the useful logs.
+    print(f"Gemini prompt ready ({len(prompt)} characters, legend: {'yes' if site_context else 'no'}).", flush=True)
 
     print("Starting Gemini API request...", flush=True)
 
-    # Analyze the seat map using Gemini.
-    response = client.models.generate_content(
-        model="gemini-3.5-flash-lite",
-        contents=[prompt, image],
-        config={
-            "temperature": 0.0
-        }
-    )
+    # Analyze the seat map using Gemini. A busy model (503 / 429) is a
+    # temporary error: retry twice, a few seconds apart. Other errors are
+    # raised at once so that the quota is not wasted.
+    for attempt in range(3):
+        try:
+            response = client.models.generate_content(
+                model="gemini-3.5-flash-lite",
+                contents=[prompt, image],
+                config={
+                    "temperature": 0.0
+                }
+            )
+            break
+        except Exception as error:
+            busy = any(code in str(error) for code in ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED"))
+            if not busy or attempt == 2:
+                raise
+            print(f"Gemini busy, retrying in {3 * (attempt + 1)} s...", flush=True)
+            time.sleep(3 * (attempt + 1))
 
     print("Gemini API request completed!", flush=True)
 

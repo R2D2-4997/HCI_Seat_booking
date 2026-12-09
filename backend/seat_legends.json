@@ -1,6 +1,7 @@
 {
     "airfrance.fr": {
         "name": "Air France",
+        "domains": ["airfrance.com", "airfrance.co.kr", "airfrance.co.uk", "airfrance.us", "airfrance.ca", "airfrance.de", "airfrance.it", "airfrance.es", "airfrance.be", "airfrance.ch", "airfrance.co.jp"],
         "legend": [
             "Siège bleu foncé : Business, disponible.",
             "Siège bleu turquoise : plus d'espace pour les jambes, disponible.",

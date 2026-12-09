@@ -4,6 +4,7 @@
 # ============================================================
 
 import base64
+from pathlib import Path
 import cv2
 import numpy as np
 from fastapi import FastAPI, HTTPException
@@ -12,8 +13,10 @@ import uvicorn
 
 from schemas import SeatmapPayload, SeatmapResponse
 from vision import analyze_seatmap_with_vision
-from seat_detection import detect_seatmap, get_opencv_config
-from seatmap_fusion import fuse_seatmaps, build_opencv_result
+from seat_detection import detect_seatmap
+from seatmap_fusion import fuse_seatmaps, build_opencv_result, normalize_seatmap
+
+LAST_REQUEST_IMAGE = Path(__file__).with_name("diagnostics") / "output" / "last_request.png"
 
 app = FastAPI(title="TactileSeat Backend AI")
 
@@ -51,25 +54,31 @@ async def process_seatmap(payload: SeatmapPayload):
             image_bytes = base64.b64decode(base64_data)
             domain = payload.domain or ""
 
+            # Keep the last screenshot locally for diagnostics/diagnose_seatmap.py
+            # (diagnostics/output is ignored by Git: screenshots may hold personal data).
+            try:
+                LAST_REQUEST_IMAGE.parent.mkdir(exist_ok=True)
+                LAST_REQUEST_IMAGE.write_bytes(image_bytes)
+            except OSError as e:
+                print(f"Could not save the last screenshot: {e}", flush=True)
+
             opencv_result = None
 
-            # Run OpenCV when a website-specific configuration is available.
+            # Run OpenCV on every website: the detection is generic, a
+            # website configuration only refines the seat classification.
             try:
-                if get_opencv_config(domain) is not None:
-                    image = cv2.imdecode(
-                        np.frombuffer(image_bytes, dtype=np.uint8),
-                        cv2.IMREAD_COLOR
-                    )
+                image = cv2.imdecode(
+                    np.frombuffer(image_bytes, dtype=np.uint8),
+                    cv2.IMREAD_COLOR
+                )
 
-                    opencv_result = detect_seatmap(image, domain)
+                opencv_result = detect_seatmap(image, domain)
 
-                    print("OpenCV seat detection completed!", flush=True)
-                    print("OpenCV matrix:", flush=True)
+                print("OpenCV seat detection completed!", flush=True)
+                print("OpenCV matrix:", flush=True)
 
-                    for row in opencv_result["matrix"]:
-                        print(row, flush=True)
-                else:
-                    print(f"No OpenCV configuration for domain: {domain}", flush=True)
+                for row in opencv_result["matrix"]:
+                    print(row, flush=True)
 
             except Exception as e:
                 print(f"OpenCV detection failed: {e}", flush=True)
@@ -102,16 +111,23 @@ async def process_seatmap(payload: SeatmapPayload):
                         source = "hybrid_vision"
 
                     except Exception as e:
+                        # The two analyses disagree on the structure: Gemini
+                        # sees the whole page and is kept (tested on
+                        # Transavia, where OpenCV found a wrong grid).
                         print(f"Seat map fusion failed: {e}", flush=True)
                         print("Falling back to Gemini results.", flush=True)
+
+            # Always send a rectangular matrix: the Dot Pad rejects rows of
+            # different lengths.
+            final_result = normalize_seatmap(final_result)
 
             return {
                 "status": "success",
                 "source": source,
-                "rows": final_result.get("rows", 0),
-                "cols": final_result.get("cols", 0),
-                "matrix": final_result.get("matrix", []),
-                "seats_metadata": final_result.get("seatsMetadata", {})
+                "rows": final_result["rows"],
+                "cols": final_result["cols"],
+                "matrix": final_result["matrix"],
+                "seats_metadata": final_result["seatsMetadata"]
             }
 
         raise HTTPException(status_code=400, detail="Aucune donnée DOM ni image valide transmise.")

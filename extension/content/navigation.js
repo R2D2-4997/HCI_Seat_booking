@@ -94,7 +94,8 @@ window.addEventListener("keydown", (e) => {
   // Raccourci Capture : Alt + S
   if (e.altKey && (e.code === "KeyS" || e.key === "s" || e.key === "S")) {
     e.preventDefault();
-    startAutoCapture();
+    // Alt+Shift+S: test mode, screenshot analysis even when the DOM has seats.
+    startAutoCapture(e.shiftKey);
     return;
   }
 

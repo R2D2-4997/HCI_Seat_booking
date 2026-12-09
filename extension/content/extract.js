@@ -36,7 +36,9 @@ function restoreOverlays(hiddenElements) {
 function analyzeSeatmapDOM() {
   const candidates = querySelectorAllDeep("button, [aria-label], [data-seat], [data-test-id], g, rect, div, span, path, text");
   const detectedSeats = [];
-  const seatRegex = /(?:seat|siège|rangée|row|좌석)?\s*(\d{1,2})\s*([A-K])/i;
+  // \b on both sides: "7 December" or "32kg" must not be read as seats 7D / 32K
+  // (that created fake rows up to 32 on the Dot Pad).
+  const seatRegex = /\b(?:seat|siège|rangée|row|좌석)?\s*(\d{1,2})\s*([A-K])\b/i;
 
   candidates.forEach(el => {
     const rect = el.getBoundingClientRect();

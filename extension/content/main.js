@@ -4,11 +4,12 @@
 // ============================================================
 
 // 9. DÉCLENCHEMENT DYNAMIQUE AVEC HYBRIDE DOM + IA VISION FALLBACK
-async function startAutoCapture() {
+// forceImage (test, Alt+Shift+S): skip the DOM and analyse a screenshot.
+async function startAutoCapture(forceImage = false) {
   const t = I18N[currentLang];
   speak(t.analyzing);
 
-  const rawSeats = analyzeSeatmapDOM();
+  const rawSeats = forceImage ? [] : analyzeSeatmapDOM();
   const layout = buildDynamicLayout(rawSeats);
 
   if (layout && layout.rows > 0 && layout.seatElements) {
@@ -31,26 +32,28 @@ async function startAutoCapture() {
   }
 
   const targetElem = findSeatmapElement();
-  if (targetElem) {
-    targetElem.scrollIntoView({ behavior: "instant", block: "center" });
-  }
-
   const hiddenOverlays = hideOverlaysTemporarily();
 
-  chrome.runtime.sendMessage({ action: "TAKE_SCREENSHOT" }, async (response) => {
-    restoreOverlays(hiddenOverlays);
+  // Whole seat map, scrolled and stitched when it is taller than the screen.
+  let imageBase64 = null;
+  try {
+    imageBase64 = await captureFullSeatmap(targetElem);
+  } catch (e) {
+    console.warn("TactileSeat: full capture failed", e);
+  }
+  restoreOverlays(hiddenOverlays);
 
-    if (response && response.imageBase64) {
-      try {
-        const data = await processSeatmap({ image_base64: response.imageBase64 });
-        activateSession(data.matrix, data.seats_metadata || data.seats, data.rows, data.cols);
-      } catch (e) {
-        speak(t.errBackend);
-      }
-    } else {
-      speak(t.errCapture);
-    }
-  });
+  if (!imageBase64) {
+    speak(t.errCapture);
+    return { status: "ERROR" };
+  }
+
+  try {
+    const data = await processSeatmap({ image_base64: imageBase64 });
+    activateSession(data.matrix, data.seats_metadata || data.seats, data.rows, data.cols);
+  } catch (e) {
+    speak(t.errBackend);
+  }
 
   return { status: "STARTED" };
 }
